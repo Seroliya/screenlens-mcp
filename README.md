@@ -1,78 +1,50 @@
 # ScreenLens MCP
 
-按 F8 前先收起敏感信息，等悬浮提示出现后按键，保持鼠标不动直到画面定格。单框和多框会在框选层显示前将画面暂存在内存中，确认提交时才发送。仅捕获应用窗口时，系统或其他独立窗口绘制的提示可能无法截到。
+让 AI Agent **看见你的屏幕，在屏幕上直接指给你看**。你可以让它找出代码里的错误，也可以按 **F8** 框住看不懂的地方，让它在旁边写下解释。
 
-## F8 应用白名单（Windows）
+[快速开始](#快速开始) · [F8 框选指南](docs/f8-guide.md) · [工具说明](#工具说明) · [隐私](#隐私)
 
-右键单击系统托盘的 ScreenLens 图标，打开「F8 应用白名单…」。勾选「仅允许名单内的前台应用使用 F8 截图」，点击常用应用、选择程序文件或输入进程名（如 `Code, chrome, msedge`），保存后生效。按进程名匹配，忽略大小写和 .exe 后缀。隐私黑名单优先。
+> 支持 Windows 10/11。服务由客户端按需启动，无需手动打开主窗口。
 
-启用后，单框和多框只发送按 F8 时前台应用的完整窗口，选区必须在窗口内。空名单会阻止所有 F8 截图。关闭时保留原行为，单框限 VS Code，多框发送整屏。自动观察和普通截图使用各自的设置。
-
-## 全屏多框笔记（Windows）
-
-向 Codex 说「开始全屏框选讲解」。等待期间 F8 是全局快捷键。按 F8 后在鼠标所在的显示器上操作。
-
-| 操作 | 结果 |
-| --- | --- |
-| 左键拖框 | 松手保留编号框，打开输入框。直接在输入框外拖下一个框，上一条自动暂存。 |
-| Enter 或「提交」 | 发送整屏图像（开启白名单后为前台窗口）和本框问题给 Codex。留空即讲解该框，Shift + Enter 换行。 |
-| Ctrl + Enter 或「仅保存」 | 只暂存文字，不发送画面。 |
-| F8 后拖动卡片标题栏 | 移动输入框或整张问答卡片，原选框保持不动。松手记住本次会话的位置，回复到达后沿用。可连续移动多张，按 Esc 恢复鼠标穿透。 |
-| F8 后左键单击已有框或笔记 | 修改文字并再次提交。已有回复会作为上下文，新回复只更新本框。 |
-| F8 后右键点击框或笔记 | 删除该框及对应笔记，丢弃尚未返回的回复。 |
-| Esc | 取消本次编辑或退出操作，保留已保存的框。 |
-| 「停止框选」或托盘的「停止 F8 框选」 | 结束会话、清空框与临时笔记，释放 F8。 |
-
-框固定在显示器坐标上，切换窗口或滚动时不跟随原内容。提交时请先确认选框仍对准目标，收起屏幕其他位置的敏感内容。仅保存、取消或删除不会发送截图，截图不保存到 ScreenLens 的 shots 目录。问题与回复可能保留在 Codex 对话中。改动显示器布局或停止轮询数分钟后会结束会话。
-
-客户端循环调用 `board_next`。旧版客户端在每次等待时使用 `watch_next({scope:"window",window:"@screen-pick",grid:false,max_side:2200})`。超时继续等，有提交时按该次 `shot_id` 调用 `annotate`，只传一个包含 `text` 的文字气泡。用户要求停止时调用 `watch_stop`。框已删除或更新导致旧回复被拒绝时，继续等待下一个框。不要回退为自动观察。运行 `node scripts/test-board-window.cjs` 可用隐藏窗口和模拟画面验证交互。
-
-## 本机定制版 · VS Code 单条框选笔记（Windows）
-
-向 Codex 说「开始框选讲解，只讲青色框内的代码」。保持这个会话运行，切回 VS Code，等约一秒，按 F8 后用鼠标左键拖框。可以按住 F8 拖动，也可以按一下再拖。松开鼠标提交。再次按 F8 会替换上次的选区。按 Esc 取消或清除，停止模式请说「停止框选」或在 ScreenLens 托盘选择「停止 F8 框选」。
-
-等待期间只检查前台进程和窗口位置。框选确认后，完整的 VS Code 窗口图像（含侧栏和终端）会带青色边框交给 Codex 作为上下文。请先收起敏感内容。此模式不把截图写入 ScreenLens 的 shots 目录。切换应用、移动窗口或调整窗口大小会取消当前标注。笔记固定在屏幕位置，滚动后请重新选取。
-
-客户端调用流程
-
-1. 循环调用 `selection_next`。已经打开的旧客户端可用 `watch_next({scope:"window",window:"@vscode-pick",grid:false,max_side:2200})`，每次等待都保留该窗口标识。等待超时继续等待，用户停止或发生错误时退出，不能回退到整屏捕获。
-2. 新选区返回后调用 `annotate({shot_id,annotations:[{type:"text",text:"简短中文解释"}],seconds:0})`。界面自动选择气泡位置，丢弃过期选区的回复。
-3. 调用 `watch_stop` 释放 F8。仅在框选模式且 VS Code 位于前台时占用 F8，退出后恢复 VS Code 原快捷键。Codex 停止轮询后一段时间会自动释放。
-
-测试命令为 `node scripts/build.mjs`、`node scripts/run-ts.mjs scripts/test-pick.ts` 和 `node scripts/test-pick-window.cjs`。最后一项使用隐藏窗口和模拟图像，不会截取真实桌面。
-
-以下为上游项目说明。
-
-让 AI Agent **看见你的屏幕、在屏幕上直接指给你看**的 MCP 服务。
-
-配好就能用，不需要打开任何窗口——它在后台以无 GUI 服务运行，Agent 调用时才拉起。
-
-- 🖥 **screen_capture** — 截取屏幕，返回带坐标网格的图片
-- 📷 **camera_capture** — 拍一张摄像头画面（**每次都会弹窗请你确认**）
-- ✏️ **annotate** — 在真实屏幕上画框 / 圈 / 箭头 / 文字气泡，默认 5 秒后自动消失
-- 👁 **watch_next** — 阻塞观察，画面出现变化才返回截图，本地检测不花 token
-- 🗂 **list_displays / list_cameras / list_windows** — 枚举屏幕、摄像头、窗口
-
-> Windows 10/11。macOS / Linux 未实现。
+- **F8 框选** — 单框快速讲解，多框分别提问。拖动问答卡片时，选框留在原处。
+- **屏幕与摄像头** — 截取带坐标网格的屏幕画面，或经授权后获取摄像头画面。
+- **屏幕标注** — 在桌面上画框、圈、箭头或文字气泡，普通标注默认 5 秒后消失。
+- **自动观察** — 在本地检测画面变化，变化达到阈值后再返回截图。
 
 ## 实际效果
 
-以下都截自真实使用录像，标注画在用户自己的屏幕上。
+### 代码纠错与题目讲解
 
 | 找 bug | 讲解题目 |
 |---|---|
 | ![代码纠错](docs/images/code.jpg) | ![数学讲解](docs/images/math.jpg) |
 | 圈出 `i<=input` 多算了自身，红框 + 标签直接压在出错的那一行上 | 蓝色引线指向可疑式子，红标签给出结论「可去间断点」 |
 
+### 摄像头电路指导
+
 ![摄像头电路指导](docs/images/circuit.jpg)
 
 左侧是摄像头画面（正对着桌上的面包板），右侧是 Agent 的解释。①②③ 三个标号把「先接这里」「先确认极性」「把镜头放大」直接指在实物上。
+
+### F8 框选讲解
+
+在 VS Code 里按 **F8** 框住一段代码，就能在旁边查看讲解。单框模式每次显示一条讲解，多框模式可以保留多个带编号的选框和回复。
+
+<!-- F8 配图：保留代码、青色选框和紧邻选框的讲解气泡。
+![在 VS Code 中框选循环并查看退出条件的解释](docs/images/f8-selection.png)
+-->
+
+下图中，AI 在第 3 框旁解释了 `AgentWatchParams` 的可选字段，以及 `scope`、`sensitivity` 和 `timeout_sec` 分别控制什么。
+
+![VS Code 中第 3 框选中了 AgentWatchParams 接口，下方同编号的讲解卡片解释了观察参数](docs/images/f8-board.png)
+
+[查看如何框选、提问和追问](docs/f8-guide.md#多框笔记)
 
 ---
 
 ## 快速开始
 
-需要 Node.js 18+。
+安装 Node.js 18+，将 `<this-repo>` 替换为仓库的克隆地址。
 
 ```bash
 git clone <this-repo> screenlens-mcp
@@ -89,27 +61,38 @@ node scripts/install-mcp.mjs codex   # Codex
 node scripts/install-mcp.mjs claude  # Claude Code
 ```
 
-脚本会写入对应客户端的 MCP 配置，并把原有配置备份成 `*.bak-screenlens-<时间戳>`。
+脚本会为所选客户端注册 ScreenLens。写入 DeepSeek Harness 或 Codex 配置前，会将已有文件备份为 `*.bak-screenlens-<时间戳>`。
 
 重启客户端后，直接对 Agent 说「看一下我的屏幕，告诉我哪里报错了」即可。
 
 ### 手动配置
 
-想自己写配置的话（以 Claude Code / Codex 的 stdio 格式为例）：
+使用安装脚本后可跳过本节。手动配置时，请把示例路径换成本机脚本的绝对路径。
+
+**Codex** 的 `~/.codex/config.toml` 可使用以下配置。工具超时时间要留出等待用户按 F8 的时间。
+
+```toml
+[mcp_servers.screenlens]
+command = "node"
+args = ["C:/projects/screenlens-mcp/mcp/screenlens-mcp.mjs"]
+startup_timeout_sec = 40
+tool_timeout_sec = 180
+```
+
+**Claude Code** 等使用 `mcpServers` 的客户端可参考以下 JSON 配置。
 
 ```json
 {
   "mcpServers": {
     "screenlens": {
       "command": "node",
-      "args": ["/绝对路径/screenlens-mcp/mcp/screenlens-mcp.mjs"]
+      "args": ["C:/projects/screenlens-mcp/mcp/screenlens-mcp.mjs"]
     }
   }
 }
 ```
 
-首次调用工具时，它会自动在后台启动 ScreenLens 服务（无窗口、无托盘弹窗），
-之后所有调用都走这个常驻服务。你也可以手动启动：
+首次调用工具时，客户端会在后台启动 ScreenLens。右键单击系统托盘图标即可调整设置。也可以手动启动服务。
 
 ```bash
 node scripts/start.mjs --service
@@ -117,10 +100,27 @@ node scripts/start.mjs --service
 
 ---
 
+## F8 交互式框选
+
+> **按 F8 前先收起敏感内容。** 选框标出要讲解的位置。默认情况下，单框会发送整个 VS Code 窗口，多框会发送鼠标所在显示器的完整画面。启用 [F8 应用白名单](docs/f8-guide.md#应用白名单) 后，两种模式都只发送获准的前台窗口全图。
+
+以 Codex 为例，从下表选一句发到对话中。等 Codex 提示可以框选后，切到目标窗口。
+
+| 模式 | 对 Codex 说 | 如何提交 |
+| --- | --- | --- |
+| 单框讲解 | 开始框选讲解，只讲青色框内的代码。 | 按 **F8**，用鼠标左键拖框，松手即提交。 |
+| 多框笔记 | 开始全屏框选讲解。 | 按 **F8** 拖框，输入问题后按 **Enter** 提交。按 **Ctrl + Enter** 只暂存文字。 |
+
+多框模式下，再按 **F8** 可拖动卡片标题栏或单击已有框追问。按 **Esc** 退出当前操作。要结束整个会话，对 Codex 说「停止框选」，或在系统托盘选择「停止 F8 框选」。
+
+[查看 F8 使用指南](docs/f8-guide.md)，了解如何定格悬浮提示、管理多条笔记和排查快捷键问题。
+
+---
+
 ## 工具说明
 
 坐标一律是**归一化 0~1000**：图片左上角 `(0,0)`，右下角 `(1000,1000)`，与分辨率无关。
-返回的图片默认叠加半透明橙色网格（每 100 一条），用来精确读坐标，网格不属于画面内容。
+普通截屏默认叠加半透明橙色网格（每 100 一条），用来精确读坐标，网格不属于画面内容。
 
 | 工具 | 作用 | 关键参数 |
 |---|---|---|
@@ -128,8 +128,10 @@ node scripts/start.mjs --service
 | `camera_capture` | 摄像头取一帧 | `reason`（**显示在确认框里**）、`device_id` |
 | `annotate` | 在屏幕上标注 | `annotations[]`、`seconds`（默认 5，0 = 直到按 Esc） |
 | `clear_annotations` | 清除标注 | — |
+| `selection_next` | 等待 F8 单框提交，返回带青色选框的窗口图像 | `timeout_sec`、`max_side` |
+| `board_next` | 等待多框笔记中某一框提交，返回画面和该框的问题 | `timeout_sec`、`max_side` |
 | `watch_next` | 阻塞观察画面变化 | `window`、`sensitivity`、`timeout_sec` |
-| `watch_stop` | 停止观察 | — |
+| `watch_stop` | 停止观察或结束 F8 框选 | — |
 | `list_displays` | 列出显示器 | — |
 | `list_cameras` | 列出摄像头（不打开设备） | — |
 | `list_windows` | 列出窗口 | — |
@@ -152,15 +154,14 @@ node scripts/start.mjs --service
 
 ## 隐私
 
-这几条是**代码层强制**的，改参数绕不过去：
-
 - **摄像头必须确认**：每次 `camera_capture` 都会弹出系统对话框，可选「拒绝 / 仅这一次 / 10 分钟内允许」，
   60 秒不选视为拒绝。拒绝后 30 秒内的重复请求直接被拒，防止 Agent 反复弹窗。
   授权只存在内存里，服务重启即失效，托盘菜单可随时撤销。
 - **标注不会挡住观察**：`watch_next` 会忽略屏幕上标注所覆盖的区域，所以标注挂着也能继续观察，
   且标注的出现/消失本身不会触发提醒。
-- **数据不出本机**：截图、摄像头画面只回传给调用你的那个 Agent，ScreenLens 自己不做任何上传。
-- **隐私黑名单**：可在设置里配置程序名单，这些程序在前台时自动观察一律暂停。
+- **F8 框选** — 按键时画面暂存在内存中，单框松手或多框提交后才发送。F8 截图不会写入 ScreenLens 的 `shots` 目录。多框「仅保存」只在本次会话中暂存文字。
+- **应用范围** — 隐私黑名单中的程序位于前台时，自动观察暂停，F8 截图也会被阻止。F8 应用白名单只约束框选，普通截图和自动观察各自使用独立设置。
+- **画面去向** — ScreenLens 将画面交给调用工具的客户端。客户端可能将画面发送给模型服务，问题和回复也可能保留在对话中。
 
 ---
 
@@ -174,8 +175,7 @@ node scripts/start.mjs --service
 ```
 
 - `mcp/screenlens-mcp.mjs` 是零依赖的 stdio MCP 服务，只做协议转换。
-- 干活的 ScreenLens 服务是个 Electron 进程，但**以 `--service` 模式运行：窗口永不显示**，
-  只保留托盘图标（打开设置 / 撤销摄像头授权 / 退出）。
+- ScreenLens 服务以 Electron 进程运行。`--service` 模式下默认隐藏主窗口，可通过托盘图标打开设置、停止框选、撤销摄像头授权或退出。
 - 两者通过 `%APPDATA%\ScreenLens\bridge.json` 里的端口和一次性 token 通信，只监听 `127.0.0.1`。
 - 服务没起来时，MCP 会自动拉起它，用户无需手动启动。
 
@@ -209,6 +209,17 @@ npm run visual     # 无头可视化测试，输出 .e2e/*.png
 npm run e2e        # MCP 端到端测试
 node scripts/run-ts.mjs scripts/test-diff.ts   # 观察算法单测
 ```
+
+F8 相关测试请先运行 `npm run build`。窗口测试使用隐藏窗口和模拟数据。
+
+```bash
+node scripts/run-ts.mjs scripts/test-pick.ts  # 选区与笔记布局
+node scripts/test-pick-window.cjs             # 单框交互
+node scripts/test-board-window.cjs            # 多框笔记与卡片拖动
+node scripts/test-app-access.cjs              # 白名单设置
+```
+
+[查看 F8 客户端调用流程](docs/f8-guide.md#客户端调用流程)
 
 ## License
 
