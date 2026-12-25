@@ -29,7 +29,7 @@ const configs = [
   },
   {
     ...common,
-    entryPoints: { overlay: "src/overlay/overlay.ts" },
+    entryPoints: { overlay: "src/overlay/overlay.ts", picker: "src/overlay/picker.ts", board: "src/overlay/board.ts" },
     outdir: "dist/overlay",
     platform: "browser",
     format: "iife",
@@ -42,6 +42,8 @@ function copyStatic() {
   mkdirSync("dist/overlay", { recursive: true });
   cpSync("src/renderer/index.html", "dist/renderer/index.html");
   cpSync("src/overlay/overlay.html", "dist/overlay/overlay.html");
+  cpSync("src/overlay/picker.html", "dist/overlay/picker.html");
+  cpSync("src/overlay/board.html", "dist/overlay/board.html");
 }
 
 copyStatic();
