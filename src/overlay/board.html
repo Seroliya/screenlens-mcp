@@ -18,6 +18,10 @@ body.active {background:rgba(13,22,40,.075);cursor:crosshair}
 .card {position:fixed;z-index:5;background:#101d30f7;width:min(358px,45vw);box-shadow:0 6px 26px #0004;border:1px solid #4e6178;border-left:4px solid var(--tone);padding:11px 14px;border-radius:11px;cursor:pointer;overflow-wrap:anywhere;white-space:pre-wrap}
 .card.editor {width:min(396px,63vw);z-index:40;cursor:default;white-space:normal}
 .card header {font-size:13px;color:var(--tone);font-weight:600;display:flex;align-items:center;gap:10px}
+body.active .card header {cursor:grab}
+body.active .card header::before {content:"⠿";font-size:16px;line-height:1}
+body.active .card.moving {z-index:55;box-shadow:0 10px 32px #0008}
+body.active .card.moving,body.active .card.moving * {cursor:grabbing}
 header span {font-size:12px;color:#bbcbdf;margin-left:auto;font-weight:400}
 .question {color:#c6d8f0;margin-top:6px;font-size:14px;white-space:pre-wrap}
 .answer {margin:7px 0 0;white-space:pre-wrap}

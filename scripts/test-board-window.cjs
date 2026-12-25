@@ -57,12 +57,26 @@ const run=async()=>{
     assert.equal(await js('document.activeElement.tagName'),"TEXTAREA");
     await js('document.querySelector("textarea").value='+JSON.stringify(text));
   };
+  const position=selector=>js(`(()=>{
+    const node=document.querySelector(${JSON.stringify(selector)});
+    return [node.offsetLeft,node.offsetTop];
+  })()`);
+  const first='.card:not(.editor)[data-n="1"]';
+  const dragTitle=async(selector,x,y)=>{
+    const [left,top]=await position(selector);
+    await gesture(left+30,top+20,x+30,y+20);
+  };
   await gesture(120,150,460,260);
   assert.equal(await count(),1);assert.equal(cap,1);
   const preview=()=>js('document.body.style.backgroundImage');
   assert.match(await preview(),/blob:/);
   await js('new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(true);img.onerror=()=>reject(Error("preview decode"));img.src=document.body.style.backgroundImage.slice(5,-2)})');
   await set("为什么从1开始？");
+  await dragTitle("#edit",850,240);
+  assert.deepEqual(await position("#edit"),[850,240]);
+  assert.equal(await val(),"为什么从1开始？");
+  assert.equal(await count(),1);
+  assert.equal(await js('document.activeElement.tagName'),"TEXTAREA");
   await js('document.querySelector("textarea").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true,isComposing:true}))');
   await delay(50);assert.equal(cap,1);
   await key("Enter");
@@ -84,7 +98,18 @@ const run=async()=>{
   const text=n=>js('document.querySelector(".card[data-n=\\"'+n+'\\"]").textContent');
   assert.match(await text(1),/第一段答案/);assert.match(await text(2),/第二段答案/);
   console.log("OK two independent answers delivered in reverse order");
-  await gesture(230,190);assert.equal(await val(),"为什么从1开始？");
+  assert.deepEqual(await position(first),[850,240]);
+  await dragTitle(first,680,365);
+  assert.deepEqual(await position(first),[680,365]);
+  assert.equal(await count(),2);
+  assert.deepEqual(await position('.mark[data-n="1"]'),[120,150]);
+  await dragTitle(first,-22,-10);
+  assert.deepEqual(await position(first),[6,6]);
+  await dragTitle(first,680,365);
+  await gesture(710,385);
+  assert.deepEqual(await position("#edit"),[680,365]);
+  assert.equal(await val(),"为什么从1开始？");
+  console.log("OK drag editor and answer, preserve focus, pin, clamp, click to edit, fixed selection");
   await set("请再举例");await key("Enter");
   const c=await board.waitBoard({timeout_sec:5});
   assert.match(c.trigger.reason,/请再举例/);assert.match(c.trigger.reason,/第一段答案/);
