@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'">
+<style>
+* { box-sizing:border-box }
+body {margin:0;overflow:hidden;width:100vw;height:100vh;user-select:none;touch-action:none;font:15px/1.52 "Segoe UI","Microsoft YaHei UI",sans-serif;color:#f3f7ff}
+body.active {background:rgba(13,22,40,.075);cursor:crosshair}
+[hidden]{display:none!important}
+#tip {position:fixed;top:10px;left:50%;transform:translateX(-50%);background:#102034f7;border:1px solid #425165;border-radius:20px;padding:7px 17px;pointer-events:none;z-index:50;font-size:14px;white-space:nowrap}
+#tip b{color:#6fe5ef;margin-right:14px}
+.mark,#rubber {position:fixed;border:2px solid var(--tone);box-shadow:0 0 0 1px #040e24a6,inset 0 0 0 1px #040e2459;border-radius:4px}
+#rubber {--tone:#49e6ff;background:#36eeff18;z-index:60;pointer-events:none}
+.tag {position:absolute;top:-2px;left:-2px;transform:translateY(-100%);border-radius:5px 5px 0 0;padding:0 7px;background:var(--tone);color:#081727;font-weight:700;font-size:13px}
+.mark.near .tag{left:100%;top:-1px;transform:none;border-radius:4px}
+.mark.corner .tag{left:auto;right:-2px;top:100%;transform:none;border-radius:4px}
+.card {position:fixed;z-index:5;background:#101d30f7;width:min(358px,45vw);box-shadow:0 6px 26px #0004;border:1px solid #4e6178;border-left:4px solid var(--tone);padding:11px 14px;border-radius:11px;cursor:pointer;overflow-wrap:anywhere;white-space:pre-wrap}
+.card.editor {width:min(396px,63vw);z-index:40;cursor:default;white-space:normal}
+.card header {font-size:13px;color:var(--tone);font-weight:600;display:flex;align-items:center;gap:10px}
+body.active .card header {cursor:grab}
+body.active .card header::before {content:"⠿";font-size:16px;line-height:1}
+body.active .card.moving {z-index:55;box-shadow:0 10px 32px #0008}
+body.active .card.moving,body.active .card.moving * {cursor:grabbing}
+header span {font-size:12px;color:#bbcbdf;margin-left:auto;font-weight:400}
+.question {color:#c6d8f0;margin-top:6px;font-size:14px;white-space:pre-wrap}
+.answer {margin:7px 0 0;white-space:pre-wrap}
+.card:not(.editor) .answer,.card:not(.editor) .question {max-height:24vh;overflow:auto;scrollbar-width:thin}
+.active .mark:hover,.active .card:not(.editor):hover {outline:2px solid #fff;outline-offset:2px}
+textarea {margin:10px 0 5px;width:100%;height:84px;padding:9px 11px;outline:none;border-radius:7px;background:#091421;color:#fff;border:1px solid var(--tone);resize:none;font:inherit;cursor:text;user-select:text}
+footer {display:flex;gap:7px;align-items:center;font-size:12px;color:#c5d2e2}
+button {background:#263851;color:white;border:0;padding:6px 10px;border-radius:6px;cursor:pointer;font:inherit}
+button:hover{filter:brightness(1.16)}
+#send {background:var(--tone);color:#0e1e2a;font-weight:700}
+#send:disabled {opacity:.42;cursor:default}
+#save {margin-left:auto}
+#hint {font-size:12px;color:#bfcfe0;margin:5px 0 10px}
+#edit {--tone:#49e6ff}
+</style>
+</head>
+<body>
+<div id="tip" hidden><b>ScreenLens</b><span></span></div>
+<div id="marks"></div><div id="cards"></div>
+<div id="rubber" hidden></div>
+<section id="edit" class="card editor" hidden>
+<header>选框笔记<span></span></header>
+<textarea maxlength="600" placeholder="有什么疑问？留空可直接讲解选框内容。" spellcheck="false"></textarea>
+<div id="hint">提交会发送按 F8 时定格的整屏和文字。拖下一个框会暂存本条。</div>
+<footer>Shift + Enter 换行<button id="save">仅保存</button><button id="send">提交 ↵</button></footer>
+</section>
+<script src="board.js"></script>
+</body></html>

@@ -1,8 +1,10 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, protocol, screen, session, shell, Tray } from "electron";
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, protocol, screen, session, shell, Tray } from "electron";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { Annotation, Conversation, Settings, ShotRef, SourceKind } from "../shared/types";
 import { parseAnnotations } from "../shared/annotations";
+import { waitSelection, stopSelection, dismissSelection, selectionNote, selectionRunning } from "./pick";
+import { waitBoard, boardNote, clearBoard, stopBoard, boardRunning, refreshBoardAccess } from "./board";
 import * as store from "./store";
 import { captureDisplay, listDisplays, readShotDataUrl, resolveDisplay, saveDataUrlShot } from "./capture";
 import { clearAnnotations, destroyOverlays, setOverlayClearedListener, showAnnotations, updateOverlayCaptureProtection } from "./overlay";
@@ -270,6 +272,8 @@ async function showShotAnnotations(shotId: string, annotations: Annotation[], se
 
 // ---------------------------------------------------------------- 快捷键
 function registerHotkeys(s: Settings): string[] {
+  stopBoard();
+  stopSelection();
   globalShortcut.unregisterAll();
   const failed: string[] = [];
   const reg = (acc: string, fn: () => void) => {
@@ -291,13 +295,25 @@ function setupIpc() {
     ipcMain.handle(ch, (_e, ...a) => fn(...(a as A)));
 
   h("settings:get", () => store.getSettings());
+  h("settings:pick-app", async () => {
+    const result=await dialog.showOpenDialog(await ensureWindow(),{
+      title:"添加到 F8 应用白名单",properties:["openFile","multiSelections"],
+      filters:[{name:"Windows 应用程序",extensions:["exe"]}]
+    });
+    return result.canceled?[]:result.filePaths.map(f=>path.basename(f));
+  });
   h("settings:set", async (patch: Partial<Settings>) => {
+    const before=store.getSettings();
     const s = store.setSettings(patch);
+    if(before.pickAllowOnly!==s.pickAllowOnly || before.pickApps!==s.pickApps || before.watchBlocklist!==s.watchBlocklist){
+      refreshBoardAccess();
+      if(selectionRunning()){dismissSelection();clearAnnotations(false);}
+    }
     if ("proxy" in patch) await applyProxy(s.proxy);
     if ("hideFromCapture" in patch) win?.setContentProtection(s.hideFromCapture);
     if ("recordAnnotations" in patch) updateOverlayCaptureProtection();
     if ("alwaysOnTop" in patch) win?.setAlwaysOnTop(s.alwaysOnTop);
-    const failed = "hotkeyCapture" in patch || "hotkeyToggle" in patch ? registerHotkeys(s) : [];
+    const failed = before.hotkeyCapture!==s.hotkeyCapture || before.hotkeyToggle!==s.hotkeyToggle ? registerHotkeys(s) : [];
     return { settings: s, failedHotkeys: failed };
   });
 
@@ -415,6 +431,18 @@ async function bridgeHandler(method: string, p: Record<string, unknown>): Promis
     case "annotate": {
       const shotId = (p.shot_id as string) || lastShotId;
       if (!shotId) throw new Error("还没有任何截图，请先调用 screen_capture 或 camera_capture");
+      if (shotId.startsWith("pick-") || shotId.startsWith("board-")) {
+        const notes = p.annotations as {type:string; text:string}[];
+        if (notes?.length !== 1 || notes[0].type !== "text" || typeof notes[0].text !== "string")
+          throw Error("框选只接受一条 text 笔记");
+        const seconds = Math.max(0,Number(p.seconds)||0);
+        if(shotId.startsWith("board-")) {
+          boardNote(shotId,notes[0].text);
+          return {target:"screen",shot_id:shotId,drawn:1,seconds:0};
+        }
+        await selectionNote(shotId,notes[0].text,seconds);
+        return {target:"screen",shot_id:shotId,drawn:1,seconds};
+      }
       const anns = parseAnnotations(JSON.stringify(p.annotations ?? []));
       if (!anns.length) throw new Error("annotations 为空或格式无效");
       // MCP 的默认时长是固定的（不跟应用设置走），否则用户的 overlaySeconds 会把 MCP 的默认值覆盖掉
@@ -424,6 +452,8 @@ async function bridgeHandler(method: string, p: Record<string, unknown>): Promis
       return { ...r, shot_id: shotId, drawn: anns.length, seconds };
     }
     case "clear_annotations":
+      clearBoard();
+      dismissSelection();
       clearAnnotations();
       return { ok: true };
     case "android_capture":
@@ -431,14 +461,29 @@ async function bridgeHandler(method: string, p: Record<string, unknown>): Promis
     case "list_windows":
       return (await listWindows()).map((w) => ({ id: w.id, name: w.name }));
     case "watch_next": {
+      if (p.window === "@screen-pick" || (boardRunning() && !p.scope && !p.window)) {
+        stopAgentWatch(agentWatchDeps);
+        stopSelection();
+        if (!boardRunning()) clearAnnotations(false);
+        return waitBoard(p);
+      }
+      stopBoard();
+      if (p.window === "@vscode-pick" || (selectionRunning() && !p.scope && !p.window)) {
+        stopAgentWatch(agentWatchDeps);
+        return waitSelection(p);
+      }
+      stopSelection();
       const r = await watchNext(p as AgentWatchParams, s, agentWatchDeps);
       if (r.kind === "timeout") return r;
       const { shot } = r.trigger;
       const image = p.include_image === false ? null : await prep(shot);
       return { ...r, image };
     }
-    case "watch_stop":
-      return { stopped: stopAgentWatch(agentWatchDeps) };
+    case "watch_stop": {
+      const board = stopBoard();
+      const picking = stopSelection();
+      return { stopped: stopAgentWatch(agentWatchDeps) || picking || board };
+    }
     default:
       throw new Error(`未知方法: ${method}`);
   }
@@ -469,7 +514,10 @@ app.whenReady().then(async () => {
 
   setupIpc();
   createWindow(!serviceMode);
-  setOverlayClearedListener(() => win?.webContents.send("app:overlay-state", { active: false }));
+  setOverlayClearedListener(() => {
+    dismissSelection();
+    win?.webContents.send("app:overlay-state", { active: false });
+  });
   setCameraConsentListener((c) => {
     if (c.grantUntil) {
       const until = new Date(c.grantUntil).toLocaleTimeString().slice(0, 5);
@@ -487,11 +535,19 @@ app.whenReady().then(async () => {
     },
   };
   const quitItem = { label: "退出", click: () => ((quitting = true), app.quit()) };
+  const stopPicking = { label:"停止 F8 框选", click:()=>{stopBoard();stopSelection();} };
+  const accessMenu = { label:"F8 应用白名单…", click:async()=>{
+    const w=await ensureWindow();
+    showWindow();
+    w.webContents.send("app:open-access");
+  }};
   tray.setContextMenu(
     Menu.buildFromTemplate(
       serviceMode
-        ? [{ label: "打开设置", click: showWindow }, revokeConsentItem, { type: "separator" as const }, quitItem]
+        ? [accessMenu, { label: "打开设置", click: showWindow }, stopPicking, revokeConsentItem, { type: "separator" as const }, quitItem]
         : [
+            accessMenu,
+            stopPicking,
             { label: "显示 / 隐藏", click: toggleWindow },
             { label: "截屏提问", click: hotkeyCapture },
             { label: "清除屏幕标注", click: () => clearAnnotations() },
@@ -531,6 +587,8 @@ app.whenReady().then(async () => {
 
 app.on("before-quit", () => {
   quitting = true;
+  stopBoard();
+  stopSelection();
   globalShortcut.unregisterAll();
   watcher?.stop();
   stopAgentWatch();
