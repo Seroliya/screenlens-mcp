@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { DisplayInfo, Settings } from "../../shared/types";
 import { McpConnect } from "./McpConnect";
+import { AppAccess } from "./AppAccess";
+import { appNames } from "../../shared/app-access";
 
 const PRESETS: { name: string; baseUrl: string; model: string }[] = [
   { name: "DeepSeek", baseUrl: "https://api.deepseek.com", model: "deepseek-flash" },
@@ -12,15 +14,18 @@ const PRESETS: { name: string; baseUrl: string; model: string }[] = [
   { name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", model: "google/gemini-2.5-flash" },
 ];
 
-type Tab = "model" | "vision" | "hotkey" | "mcp";
+type Tab = "model" | "vision" | "hotkey" | "mcp" | "access";
 
 export function SettingsDialog(props: {
+  accessRequest?: number;
   settings: Settings;
   displays: DisplayInfo[];
   onClose(): void;
   onSaved(s: Settings, failedHotkeys: string[]): void;
 }) {
   const [tab, setTab] = useState<Tab>("model");
+  useEffect(()=>{ if(props.accessRequest)setTab("access"); },[props.accessRequest]);
+  const [saveError,setSaveError]=useState("");
   const [d, setD] = useState<Settings>(props.settings);
   const [models, setModels] = useState<string[]>([]);
   const [modelErr, setModelErr] = useState("");
@@ -44,8 +49,12 @@ export function SettingsDialog(props: {
   };
 
   const save = async () => {
-    const r = await window.api.settings.set(d);
-    props.onSaved(r.settings, r.failedHotkeys);
+    try {
+      const changes=Object.fromEntries(Object.entries(d).filter(([k,v])=>props.settings[k as keyof Settings]!==v));
+      if ("pickApps" in changes)changes.pickApps=appNames(d.pickApps).join(",");
+      const r = await window.api.settings.set(changes);
+      props.onSaved(r.settings, r.failedHotkeys);
+    }catch(e){setSaveError((e as Error).message);}
   };
 
   const script = mcp?.script ?? "<ScreenLens>/mcp/screenlens-mcp.mjs";
@@ -78,6 +87,7 @@ export function SettingsDialog(props: {
             [
               ["model", "模型 API"],
               ["vision", "截图与标注"],
+              ["access", "F8 应用白名单"],
               ["hotkey", "快捷键与窗口"],
               ["mcp", "Agent 接入 (MCP)"],
             ] as [Tab, string][]
@@ -88,6 +98,7 @@ export function SettingsDialog(props: {
           ))}
         </div>
         <div className="modal-body">
+          {tab==="access" && <AppAccess value={d} change={set}/>}
           {tab === "model" && (
             <>
               <div className="presets">
@@ -247,6 +258,7 @@ export function SettingsDialog(props: {
           )}
         </div>
         <div className="modal-foot">
+          {saveError && <span role="alert">{saveError}</span>}
           <button className="ghost" onClick={props.onClose}>
             取消
           </button>

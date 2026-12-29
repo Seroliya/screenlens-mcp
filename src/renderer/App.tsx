@@ -35,6 +35,7 @@ export function App() {
   const [cameraFrozen, setCameraFrozen] = useState<{ shot: ShotRef; anns: Annotation[] } | null>(null);
   const [viewer, setViewer] = useState<{ shot: ShotRef; anns: Annotation[] } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [accessRequest,setAccessRequest]=useState(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [focusSignal, setFocusSignal] = useState(0);
@@ -85,6 +86,11 @@ export function App() {
       window.api.watch.onAgentState((s: WatchState | null) => setAgentWatch(s?.running ? s : null)),
       window.api.watch.onTrigger((t: WatchTrigger) => runWatchRef.current(t)),
       window.api.on.openConv((id: string) => selectConvRef.current(id)),
+      window.api.on.openAccess?.(()=>{
+        setShowWatch(false);
+        setAccessRequest(n=>n+1);
+        setShowSettings(true);
+      }) ?? (()=>{}),
       window.api.on.agentActivity((a: { kind: string; count?: number; shot?: ShotRef }) => {
         toast("info", a.kind === "capture" ? `外部 Agent 截取了${a.shot?.source === "camera" ? "摄像头画面" : "屏幕"}` : `外部 Agent 画了 ${a.count} 处标注`);
       }),
@@ -590,10 +596,12 @@ export function App() {
 
       {showSettings && (
         <SettingsDialog
+          accessRequest={accessRequest}
           settings={settings}
           displays={displays}
-          onClose={() => setShowSettings(false)}
+          onClose={() => { setAccessRequest(0);setShowSettings(false); }}
           onSaved={(s, failed) => {
+            setAccessRequest(0);
             setSettings(s);
             setShowSettings(false);
             if (failed.length) toast("warn", `快捷键注册失败（可能被占用）：${failed.join("、")}`);

@@ -1,0 +1,12 @@
+.settings .tabs { flex-wrap:wrap; }
+.app-access { display:grid; gap:13px; font-size:13px; line-height:1.55; }
+.app-rule { padding:14px; background:var(--bg2); border:1px solid var(--line); border-radius:10px; }
+.app-rule strong { font-size:14px; }
+.app-rule input { margin:0; width:16px; height:16px; accent-color:var(--accent); }
+.app-rule div { margin:5px 0 0 24px; color:#b7c3d7; }
+.app-quick { display:flex; justify-content:space-between; align-items:center; }
+.app-access .chip.on { border-color:var(--accent); color:#c7e8ff; background:#203855; }
+.app-access .field small,.app-scope { color:#adb9ce; font-size:12px; }
+.app-access textarea { font:14px/1.55 Consolas,monospace; padding:10px; }
+.app-scope { border-top:1px solid var(--line); padding-top:12px; }
+.access-alert { color:#ffcc8c; }

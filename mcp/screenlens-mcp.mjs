@@ -128,6 +128,22 @@ const annotationSchema = {
 
 const TOOLS = [
   {
+    name: "board_next",
+    description: "全屏多框笔记。启用 F8 应用白名单时仅接收允许的前台窗口。在全屏框选模式循环等待 F8 拖框和用户主动提交。只解释青框，按用户问题更新该框的一条笔记。调用 annotate 带本次 shot_id 和一条 text，不需要 at。框被删除或过期时跳过。超时继续 board_next，用户要求停止时 watch_stop。不要切到自动观察。",
+    inputSchema: { type: "object", properties: {
+      timeout_sec:{type:"integer",minimum:5,maximum:170},
+      max_side:{type:"integer",minimum:720,maximum:3840}
+    }},
+  },
+  {
+    name: "selection_next",
+    description: "用户要求框选讲解时循环调用。在允许的前台应用（默认 VS Code，用户可在托盘配置 F8 应用白名单）中按 F8 后拖框、松开鼠标才返回窗口上下文。仅解释青框内的代码，用本次 shot_id 调用 annotate，annotations 只传一个含 text 的 text 气泡，无需 at。旧选区过期则等待下一次。超时继续用 selection_next，停止时 watch_stop，用户在托盘停止或工具报错时结束，勿改成整屏观察。",
+    inputSchema: { type: "object", properties: {
+      timeout_sec:{type:"integer",minimum:5,maximum:170},
+      max_side:{type:"integer",minimum:720,maximum:3840}
+    }},
+  },
+  {
     name: "screen_capture",
     description:
       "截取用户的屏幕（整块显示器，默认是鼠标所在的屏幕），返回图片和 shot_id。在需要了解用户屏幕上有什么、或准备在屏幕上标注之前调用。" + COORD_DOC,
@@ -287,9 +303,17 @@ async function runTool(name, args = {}) {
       const r = await call("list_windows");
       return [{ type: "text", text: r.map((w) => `${w.id}\t${w.name}`).join("\n") || "（没有可用窗口）" }];
     }
+    case "board_next":
+    case "selection_next":
     case "watch_next": {
+      if (name === "board_next") args = {...args,window:"@screen-pick",scope:"window"};
+      if (name === "selection_next") args = {...args,window:"@vscode-pick",scope:"window"};
       const timeout = Math.max(5, Math.min(170, Number(args.timeout_sec) || 120));
       const r = await call("watch_next", args, (timeout + 25) * 1000);
+      if (args.window === "@vscode-pick" || args.window === "@screen-pick") {
+        if (r.kind === "timeout") return [{type:"text",text:"等待框选超时，继续使用 "+(args.window==="@screen-pick"?"board_next":"selection_next")+"。"}];
+        return [{type:"text",text:"shot_id: "+r.trigger.shot.id+"\n"+r.trigger.reason},imageContent(r.image.dataUrl)];
+      }
       const head = r.started ? "已开始观察。" : "";
       if (r.kind === "timeout") {
         return [{ type: "text", text: `${head}${r.waitedSec} 秒内没有值得注意的变化。${watchStateText(r.state)}。\n继续调用 watch_next（不带配置参数）即可接着观察。` }];
@@ -326,6 +350,7 @@ async function handle(msg) {
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "screenlens", version: VERSION },
         instructions:
+          "全屏多框笔记用 board_next 反复等待，单框模式用 selection_next。每次以本次 shot_id 调用 annotate 返回一条 text 笔记。不要用额外截图替代框选。停止时调用 watch_stop。" +
           "ScreenLens 让你看到用户的屏幕/摄像头并在上面标注。用户问到屏幕上的东西时，先 screen_capture 看图；" +
           "需要指出位置时用 annotate 画框(box)/圈(circle)/箭头(arrow)/文字气泡(text)，坐标为 0~1000 归一化坐标。" +
           "用户希望你持续盯着屏幕（例如边写代码边帮看）时，循环调用 watch_next：它会等到画面出现值得看的变化才返回截图，没问题就保持沉默继续调用。",

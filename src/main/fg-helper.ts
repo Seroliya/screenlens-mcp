@@ -13,6 +13,7 @@ import * as path from "node:path";
 export type TargetInfo = { x: number; y: number; w: number; h: number; min: boolean; alive: true } | { alive: false };
 
 export interface FgInfo {
+  hwnd: string;
   proc: string;
   pid: number;
   targets: Record<string, TargetInfo>;
@@ -20,6 +21,7 @@ export interface FgInfo {
 }
 
 const SCRIPT = String.raw`param([string]$TargetFile, [int]$ParentPid)
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $ErrorActionPreference = 'SilentlyContinue'
 Add-Type @"
 using System;
@@ -42,9 +44,10 @@ while ($true) {
   $h = [SLFg]::GetForegroundWindow()
   $procId = [uint32]0
   [void][SLFg]::GetWindowThreadProcessId($h, [ref]$procId)
-  if (-not $names.ContainsKey($procId)) {
+  if (-not $names.ContainsKey($procId) -or $lastWindow -ne $h) {
     $p = Get-Process -Id $procId -ErrorAction SilentlyContinue
     $names[$procId] = if ($p) { $p.ProcessName } else { '' }
+    $lastWindow = $h
   }
   $t = @{}
   foreach ($raw in @(Get-Content -LiteralPath $TargetFile -ErrorAction SilentlyContinue)) {
@@ -57,14 +60,20 @@ while ($true) {
       $t[$raw] = @{ x = $r.L; y = $r.T; w = $r.R - $r.L; h = $r.B - $r.T; min = [SLFg]::IsIconic($th); alive = $true }
     } else { $t[$raw] = @{ alive = $false } }
   }
-  [Console]::Out.WriteLine((@{ proc = $names[$procId]; pid = $procId; targets = $t } | ConvertTo-Json -Compress -Depth 4))
+  if ($procId -ne 0) {
+    $r = New-Object SLFg+RECT
+    if ([SLFg]::DwmGetWindowAttribute($h, 9, [ref]$r, 16) -eq 0) {
+      $t[$h.ToString()] = @{ x = $r.L; y = $r.T; w = $r.R - $r.L; h = $r.B - $r.T; min = [SLFg]::IsIconic($h); alive = $true }
+    }
+  }
+  [Console]::Out.WriteLine((@{ proc = $names[$procId]; pid = $procId; hwnd = $h.ToString(); targets = $t } | ConvertTo-Json -Compress -Depth 4))
   [Console]::Out.Flush()
   Start-Sleep -Milliseconds 500
 }
 `;
 
 const dir = path.join(os.tmpdir(), "screenlens");
-const scriptFile = path.join(dir, "fg-helper-v2.ps1");
+const scriptFile = path.join(dir, "fg-helper-v4.ps1");
 const targetFile = path.join(dir, `watch-target-${process.pid}.txt`);
 
 let child: ChildProcess | null = null;
@@ -85,6 +94,7 @@ export function startFgHelper() {
   let buf = "";
   child.stdout!.setEncoding("utf8");
   child.stdout!.on("data", (c: string) => {
+    if (child !== started) return;
     buf += c;
     for (let i; (i = buf.indexOf("\n")) >= 0; ) {
       const line = buf.slice(0, i).trim();
@@ -92,15 +102,16 @@ export function startFgHelper() {
       if (!line.startsWith("{")) continue;
       try {
         const j = JSON.parse(line);
-        latest = { proc: j.proc ?? "", pid: Number(j.pid) || 0, targets: j.targets ?? {}, at: Date.now() };
+        latest = { proc: j.proc ?? "", pid: Number(j.pid) || 0, hwnd: String(j.hwnd), targets: j.targets ?? {}, at: Date.now() };
       } catch {
         /* ignore */
       }
     }
   });
-  child.on("exit", () => {
-    child = null;
-  });
+  const started = child;
+  const reset = () => { if (child === started) { child = null; latest = null; } };
+  child.on("exit", reset);
+  child.on("error", reset);
 }
 
 /** 登记 / 取消某个使用者要跟踪的窗口（HWND） */

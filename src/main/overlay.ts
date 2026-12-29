@@ -73,9 +73,10 @@ async function getOverlay(displayId: number): Promise<BrowserWindow | null> {
   return win;
 }
 
-export async function showAnnotations(displayId: number, annotations: Annotation[], seconds: number) {
+export async function showAnnotations(displayId: number, annotations: Annotation[], seconds: number, valid = () => true) {
   clearAnnotations(false);
   const win = await getOverlay(displayId);
+  if (!valid()) return;
   if (!win) throw new Error("目标显示器已不存在");
   current = { displayId, annotations };
   win.webContents.send("overlay:draw", annotations);

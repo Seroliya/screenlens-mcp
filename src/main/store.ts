@@ -56,6 +56,8 @@ export function defaultSettings(): Settings {
     alwaysOnTop: false,
     extraPrompt: "",
     mcpPromptDismissed: false,
+    pickAllowOnly: false,
+    pickApps: "Code,Code - Insiders",
     watchScope: "window",
     watchWindowId: "",
     watchWindowName: "",

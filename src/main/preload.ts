@@ -10,7 +10,7 @@ const on = (ch: string) => (fn: (payload: any) => void) => {
 };
 
 const api = {
-  settings: { get: invoke("settings:get"), set: invoke("settings:set") },
+  settings: { get: invoke("settings:get"), set: invoke("settings:set"), pickApp: invoke("settings:pick-app") },
   conv: { list: invoke("conv:list"), get: invoke("conv:get"), save: invoke("conv:save"), delete: invoke("conv:delete") },
   displays: invoke("displays:list"),
   capture: { screen: invoke("capture:screen"), dataUrl: invoke("capture:dataUrl") },
@@ -37,6 +37,7 @@ const api = {
     hide: invoke("app:hide"),
   },
   on: {
+    openAccess: on("app:open-access"),
     attachShot: on("app:attach-shot"),
     toast: on("app:toast"),
     overlayState: on("app:overlay-state"),

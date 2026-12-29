@@ -91,6 +91,9 @@ export interface Settings {
   extraPrompt: string;
   /** 首页不再提示一键接入 MCP */
   mcpPromptDismissed: boolean;
+  /** F8 框选按进程名限制到前台窗口，和连续观察分开。 */
+  pickAllowOnly: boolean;
+  pickApps: string;
 
   // ---- 自动观察
   /** screen = 整屏（可配合前台程序过滤）；window = 锁定一个窗口 */
