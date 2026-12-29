@@ -501,7 +501,7 @@ export function App() {
               {mcpPending && !settings.mcpPromptDismissed && (
                 <div className="mcp-card">
                   <div className="mcp-card-head">
-                    <b>让 DSH / Codex / Claude Code 也能看见你的屏幕</b>
+                    <b>让你的 MCP 客户端也能看见屏幕</b>
                     <button
                       className="ghost tiny"
                       onClick={async () => setSettings((await window.api.settings.set({ mcpPromptDismissed: true })).settings)}

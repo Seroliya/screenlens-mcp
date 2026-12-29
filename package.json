@@ -10,6 +10,7 @@
                     "start":  "node scripts/build.mjs && node scripts/start.mjs",
                     "setup":  "node scripts/setup.mjs",
                     "typecheck":  "tsc --noEmit -p .",
+                    "test:workbuddy":  "node scripts/test-workbuddy.mjs",
                     "e2e":  "node scripts/run-e2e.mjs",
                     "visual":  "node scripts/run-visual.mjs"
                 },

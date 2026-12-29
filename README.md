@@ -51,8 +51,11 @@ node scripts/install-mcp.mjs workbuddy  # WorkBuddy
 
 重启客户端后，直接对 Agent 说「看一下我的屏幕，告诉我哪里报错了」即可。
 
-> **WorkBuddy**：配置写在 `~/.workbuddy/mcp.json`，脚本只覆盖 `screenlens` 这一项，其它 MCP 服务会保留。
-> 写入后还需要到**连接器管理 → 右上角「自定义连接器」**里对该服务点一次「信任」，MCP 才会被加载。
+**WorkBuddy 还需要手动信任。** 看到「已配置」后，打开 **连接器管理 → 自定义连接器**，给 `screenlens` 点「信任」。脚本只检查本地配置，无法确认客户端是否已信任或连接。
+
+- 直接运行 `node scripts/install-mcp.mjs` 可以查看状态。项目移动后若显示「需更新」，重新运行 `node scripts/install-mcp.mjs workbuddy`，或在设置页点「更新配置」。
+- 安装器只更新 `~/.workbuddy/mcp.json` 中 `mcpServers.screenlens` 的启动命令、参数和 `ELECTRON_RUN_AS_NODE`。其他服务和自定义环境变量会保留。配置一致时跳过写入和备份。
+- 修改已有文件前会在同一目录备份为 `mcp.json.bak-screenlens-<时间戳>`。如果文件为空、JSON 无效，或根节点和已有的 `mcpServers` 不是对象，安装器会保留原文件并报错。
 
 ### 手动配置
 
@@ -165,6 +168,7 @@ scripts/                   build / setup / start / e2e / 可视化测试
 ```bash
 npm run build      # 构建
 npm run typecheck  # 类型检查
+npm run test:workbuddy  # 在临时用户目录测试 WorkBuddy 配置读写
 npm start          # 带 GUI 启动（调试用）
 npm run visual     # 无头可视化测试，输出 .e2e/*.png
 npm run e2e        # MCP 端到端测试
