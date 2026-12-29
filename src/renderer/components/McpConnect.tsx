@@ -1,12 +1,5 @@
 import { useEffect, useState } from "react";
-
-export interface McpClientStatus {
-  client: "dsh" | "codex" | "claude";
-  name: string;
-  detected: boolean;
-  registered: boolean;
-  configPath: string;
-}
+import type { McpClientStatus } from "../../main/mcp-install";
 
 export async function loadMcpStatus(): Promise<McpClientStatus[]> {
   return window.api.mcp.status();
@@ -46,19 +39,26 @@ export function McpConnect({ compact, onChange }: { compact?: boolean; onChange?
         <div key={s.client} className="mcp-row">
           <div className="mcp-name">
             <b>{s.name}</b>
-            {!compact && <small className="muted">{s.detected ? s.configPath : "未检测到该客户端"}</small>}
+            {s.configError ? (
+              <small className="muted" title={s.configError}>{s.configError}</small>
+            ) : !compact && <small className="muted">{s.detected ? s.configPath : "未检测到该客户端"}</small>}
           </div>
-          {s.registered ? (
-            <span className="mcp-ok">✓ 已接入</span>
+          {s.configError ? (
+            <span title={s.configError}>配置异常</span>
+          ) : s.registered ? (
+            <span className="mcp-ok">{s.client === "workbuddy" ? "✓ 已配置" : "✓ 已接入"}</span>
           ) : (
             <button className="primary tiny" disabled={!s.detected || !!busy} onClick={() => install(s.client)}>
-              {busy === s.client ? "接入中…" : "一键接入"}
+              {busy === s.client ? "接入中…" : s.needsUpdate ? "更新配置" : "一键接入"}
             </button>
           )}
         </div>
       ))}
       {err && <div className="error-box">{err}</div>}
-      {!compact && <small className="muted">写入前会自动备份原配置（*.bak-screenlens-时间戳）。接入后在对应客户端新建会话即可使用 screenlens 工具。</small>}
+      {shown.some((s) => s.client === "workbuddy" && s.detected && !s.configError) && (
+        <small className="muted">配置后，请在 WorkBuddy 的「连接器管理 → 自定义连接器」中信任 screenlens。</small>
+      )}
+      {!compact && <small className="muted">写入前会自动备份原配置（*.bak-screenlens-时间戳）。</small>}
     </div>
   );
 }

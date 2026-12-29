@@ -347,8 +347,14 @@ function setupIpc() {
     return { script, node: process.platform === "win32" ? "node" : "node", exists: fs.existsSync(script) };
   });
   const mcpLaunch = () => ({ command: process.execPath, script: path.join(app.getAppPath(), "mcp", "screenlens-mcp.mjs") });
-  h("mcp:status", () => mcpStatus());
-  h("mcp:install", (client: McpClient) => installMcp(client, mcpLaunch()));
+  h("mcp:status", () => mcpStatus(mcpLaunch()));
+  h("mcp:install", async (client: McpClient) => {
+    const status = await installMcp(client, mcpLaunch());
+    if (client === "workbuddy" && status.registered) {
+      win?.webContents.send("app:toast", { kind: "info", text: "已配置。请在 WorkBuddy 的「连接器管理 → 自定义连接器」中信任 screenlens。" });
+    }
+    return status;
+  });
   h("app:openPath", (p: string) => shell.openPath(p));
   h("app:userData", () => app.getPath("userData"));
   h("app:hide", () => win?.hide());
